@@ -20,7 +20,32 @@ def read_csv(path):
         return list(csv.DictReader(stream))
 
 
-def plot_losses(run_dir, output_dir=None):
+def sample_training_rows(rows, every):
+    """Thin the displayed line without averaging or altering the saved metrics."""
+    if every < 1:
+        raise ValueError("Training plotting interval must be positive")
+    return [row for i, row in enumerate(rows)
+            if i == 0 or i == len(rows) - 1 or int(row["global_step"]) % every == 0]
+
+
+def annotate_minimum(ax, rows, column, label, color, position, alignment):
+    """Mark the minimum over ALL records, even if the line skips that step."""
+    if not rows:
+        return
+    best = min(rows, key=lambda row: float(row[column]))
+    step, value = int(best["global_step"]), float(best[column])
+    ax.scatter([step], [value], marker="*", s=145, color=color,
+               edgecolors="#172b3a", linewidths=.9, zorder=5)
+    ax.annotate(f"{label} min {value:.3f}\n(step {step})", xy=(step, value),
+                xytext=position, textcoords="axes fraction", ha=alignment, va="bottom",
+                fontsize=9, color=color,
+                bbox={"boxstyle": "round,pad=0.4", "fc": "white", "ec": color, "alpha": .95},
+                arrowprops={"arrowstyle": "-", "color": color, "lw": .9}, zorder=6)
+
+
+def plot_losses(run_dir, output_dir=None, train_every=10):
+    if train_every < 1:
+        raise ValueError("Training plotting interval must be positive")
     run_dir = Path(run_dir)
     output = Path(output_dir or run_dir / "figures")
     output.mkdir(parents=True, exist_ok=True)
@@ -32,13 +57,19 @@ def plot_losses(run_dir, output_dir=None):
         va = [row for row in validation if not first_only or int(row["epoch"]) <= 1]
         if not tr:
             continue
+        displayed = sample_training_rows(tr, train_every)
         fig, ax = plt.subplots(figsize=(9, 4.8), layout="constrained")
-        ax.plot([int(r["global_step"]) for r in tr], [float(r["training_loss"]) for r in tr],
-                 color="#2675aa", linewidth=.8, label="Training batch loss")
+        line_label = "Training batch loss" if train_every == 1 else f"Training batch loss (every {train_every} steps)"
+        ax.plot([int(r["global_step"]) for r in displayed], [float(r["training_loss"]) for r in displayed],
+                 color="#2675aa", linewidth=.8, label=line_label)
         ax.plot([int(r["global_step"]) for r in va], [float(r["validation_loss"]) for r in va],
                  "o-", color="#d07836", markersize=3, label="Validation token mean")
         ax.set(xlabel="Optimizer step", ylabel="Cross-entropy (nats per token)",
                title=("SMOKE TEST — " if smoke else "") + ("First epoch" if first_only else "Training and validation loss"))
+        annotate_minimum(ax, tr, "training_loss", "Train", "#2675aa", (.61, .07), "center")
+        annotate_minimum(ax, va, "validation_loss", "Validation", "#d07836", (.98, .24), "right")
+        ax.text(.015, .025, "Stars: minima over all recorded values", transform=ax.transAxes,
+                 fontsize=7.5, color="#536576")
         ax.legend(); ax.grid(alpha=.2); ax.spines[["top", "right"]].set_visible(False)
         path = output / filename
         fig.savefig(path, dpi=180); plt.close(fig); paths.append(path)
@@ -83,9 +114,13 @@ def main():
     parser.add_argument("--run-dir", type=Path, required=True)
     parser.add_argument("--output-dir", type=Path)
     parser.add_argument("--blimp-summaries", nargs="*", type=Path, default=[])
+    parser.add_argument("--train-every", type=int, default=10,
+                        help="Display training loss every N optimizer steps (default 10); endpoints and true minima retained")
     args = parser.parse_args()
+    if args.train_every < 1:
+        parser.error("--train-every must be positive")
     output = args.output_dir or args.run_dir / "figures"
-    paths = plot_losses(args.run_dir, output)
+    paths = plot_losses(args.run_dir, output, args.train_every)
     if args.blimp_summaries:
         paths += plot_blimp(args.blimp_summaries, output)
     for path in paths:

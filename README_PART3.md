@@ -100,6 +100,22 @@ sets the default validation interval in optimizer steps; validation also runs
 before the first update and at the end of each epoch. The final epoch validation
 is not duplicated when it coincides with an interval.
 
+The plotting script displays training loss every 10 optimizer steps by default,
+plus the first and last points. This changes presentation only: the CSV still
+contains every training update, and validation frequency is unchanged. Stars
+and annotation boxes identify the lowest recorded training and validation losses
+using **all** available records, including steps skipped by the displayed line.
+For the first-epoch figure, minima are calculated within that epoch; the full-run
+figure uses all recorded epochs. The initial validation measurement is eligible.
+
+```bash
+python -B plot_results.py --run-dir runs/baseline --train-every 10
+```
+
+Use `--train-every 1` to display every training update, or a larger interval such
+as 20 or 50 for a less dense full-run curve. No averaging or smoothing is applied,
+and neither replotting nor changing this interval requires retraining.
+
 ### Files saved for each run
 
 | Path under `runs/baseline/` | Contents |
