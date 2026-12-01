@@ -2,6 +2,7 @@ import math # for rounding up
 import torch
 from datasets import load_dataset
 from tokenizers import ByteLevelBPETokenizer
+from configs.settings import TOKENIZER_DIR
 from torch.utils.data import TensorDataset, random_split, DataLoader
 
 # laid out in the assignment
@@ -13,7 +14,7 @@ VAL_FRACTION = 0.05
 IGNORE = -100
 
 # we must use the same tokenizer the model was trained on in experiment 2
-TOKENIZER_PREFIX = "babylm_bpe"
+TOKENIZER_PREFIX = str(TOKENIZER_DIR / "babylm_bpe")
 
 
 def load_texts(): # returns the text column of the train split
@@ -25,7 +26,7 @@ def get_tokenizer(): # build tokenizer from saved files
     return ByteLevelBPETokenizer(
         TOKENIZER_PREFIX + "-vocab.json",
         TOKENIZER_PREFIX + "-merges.txt",
-    ) # run from repo's root!
+    ) # absolute paths also work when launched from another directory
 
 
 # encoding takes a few seconds

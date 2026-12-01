@@ -15,8 +15,8 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 
-from part3_config import MILESTONES, TRAIN_EVERY, SMOKE_TEST, get_run_dir
-from part3_utils import blimp_result_dir, check_arguments
+from configs.settings import MILESTONES, TRAIN_EVERY, SMOKE_TEST, get_run_dir
+from part3.utils import blimp_result_dir, check_arguments
 
 # These names only control stable colors; every category found in results is plotted.
 CATEGORY_ORDER = [
@@ -40,18 +40,24 @@ def save_plot(fig, path):
 
 
 def sample_training_rows(rows, every):
-    """Show every Nth update plus endpoints, without averaging the saved losses."""
+    """Keep every Nth update, both endpoints and the lowest training loss.
+
+    Keeping the minimum explicitly makes the blue line pass through its star,
+    even when that optimizer step is between the regularly displayed points.
+    """
     if every < 1:
         raise ValueError("The plotting interval must be positive.")
+    minimum_step = int(min(rows, key=lambda row: float(row["training_loss"]))["global_step"])
     selected = []
     for i, row in enumerate(rows):
-        if i == 0 or i == len(rows) - 1 or int(row["global_step"]) % every == 0:
+        step = int(row["global_step"])
+        if i == 0 or i == len(rows) - 1 or step % every == 0 or step == minimum_step:
             selected.append(row)
     return selected
 
 
 def annotate_minimum(ax, rows, column, label, color, position, alignment):
-    """Use all recorded values for the minimum, even if its step was not displayed."""
+    """Mark the lowest recorded loss with a star and a box showing its step."""
     if not rows:
         return
     best = min(rows, key=lambda row: float(row[column]))
@@ -89,7 +95,7 @@ def plot_losses(run_dir, output_dir=None, train_every=TRAIN_EVERY):
             continue
         displayed = sample_training_rows(tr, train_every)
         fig, ax = plt.subplots(figsize=(9, 4.8), layout="constrained")
-        label = "Training batch loss" if train_every == 1 else f"Training batch loss (every {train_every} steps)"
+        label = "Training batch loss" if train_every == 1 else f"Training batch loss (every {train_every} steps + minimum)"
         ax.plot([int(r["global_step"]) for r in displayed],
                 [float(r["training_loss"]) for r in displayed],
                 color="#2675aa", linewidth=.8, label=label)

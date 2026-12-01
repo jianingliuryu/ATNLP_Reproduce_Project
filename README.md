@@ -1,138 +1,204 @@
-# Read me
 # ATNLP Reproduction Project: GPT-2 on BabyLM
 
 Group project for Advanced Topics in NLP (2026/27). We implement a GPT-2 style
-language model from scratch, pretrain it on the BabyLM Strict-Small dataset
-(10M words), and evaluate it with training/validation loss and the BLiMP benchmark.
+language model, pretrain it on BabyLM Strict-Small (10M words), and evaluate
+training/validation loss and BLiMP grammatical acceptability.
 
-## Repository structure
+## Project structure
 
-| File | Description |
-|---|---|
-| `transformer.py` | GPT-2 model implementation (Task 1) |
-| `atnlp26_27-transformer-question.ipynb` | Model development notebook with sanity checks (Task 1) |
-| `train_tokenizer.py` | Trains the byte-level BPE tokenizer (Task 2) |
-| `data_loader.py` | Encodes BabyLM, builds chunks and training and validation DataLoaders (Task 2) |
-| `babylm_bpe-vocab.json`, `babylm_bpe-merges.txt` | The trained tokenizer (used for training and BLiMP) |
-| `tokenizer and data loader workbook + sanity checks.ipynb` | Tokenizer and data loader development notebook with sanity checks (Task 2) |
-| `tokenizer and data loader workbook draft.py` | Process of converting the tokenizer and data loader workbook to .py files (Task 2) |
-| TODO | Training and evaluation scripts (Task 3) |
+| Location | Purpose |
+| --- | --- |
+| [part1/](part1/) | GPT-2 architecture: attention, transformer blocks, embeddings and output logits. |
+| [part2/](part2/) | BPE tokenizer training and BabyLM data-loader functions. Historical code is in `part2/drafts/`. |
+| [part3/](part3/) | Training, validation, checkpointing, BLiMP scoring and plotting. |
+| [configs/settings.py](configs/settings.py) | Shared paths and plain Python experiment settings. |
+| [tokenizer/](tokenizer/) | The exact trained vocabulary and merge rules used by the model. |
+| [data/](data/) | Local encoded BabyLM cache and downloaded BLiMP files. |
+| [outputs/](outputs/) | Local experiment checkpoints, CSV logs, evaluations and figures. |
+| [notebooks/](notebooks/) | Part 1 and Part 2 development notebooks and sanity checks. |
+| [tests/](tests/) | Offline correctness and reproducibility checks. |
+| [run.py](run.py) | Entry point coordinating both Part 3 experiments. |
 
-## Requirements
+## Installation
 
-- Python 3
-- PyTorch
-- `datasets` and `tokenizers` from Hugging Face
+Run these commands from the repository root:
 
-## Task 1: Model
+```bash
+python3 -m venv ../atnlp-env
+source ../atnlp-env/bin/activate
+python -m pip install -r requirements.txt
+```
 
-`transformer.py` contains:
+If the environment already exists, activate it and install any missing
+dependencies. Keep the same environment and device when comparing runs.
 
-- `MultiHeadAttention`: causal multi-head self-attention with optional padding mask
-- `TransformerBlock`: pre-LayerNorm transformer block (attention + feedforward network, with residual connections)
-- `initialize_gpt2_weights`: GPT-2 weight initialization (provided by the course)
-- `GPT2`: token + learned absolute position embeddings, a stack of transformer blocks,
-  final LayerNorm, and an output layer with weight tying
+## Run the experiments
 
-### Usage
+Edit [configs/settings.py](configs/settings.py):
 
 ```python
-from transformer import GPT2
+SMOKE_TEST = False
+MILESTONES = [1, 10]
+DEVICE = "auto"
+TRAIN_EVERY = 1
+BLIMP_BATCH_SIZE = 16
+```
+
+Then run:
+
+```bash
+python run.py
+```
+
+On macOS, the following also prevents idle sleep while the command runs:
+
+```bash
+caffeinate -i python run.py
+```
+
+The pipeline trains to epoch 1, creates the loss plots, evaluates that checkpoint
+on full BLiMP, and continues the same model to epoch 10. Completed checkpoints
+and matching evaluations are reused. The existing baseline has been moved to
+`outputs/baseline/` and can continue from its saved epoch-one checkpoint.
+
+Use `MILESTONES = [1]` to collect only epoch-one results. Use `SMOKE_TEST = True`
+for a tiny synthetic-data diagnostic, saved separately in
+`outputs/smoke/default/`. Smoke mode evaluates 16 pairs from each BLiMP subtask
+and labels its results as diagnostic.
+
+`DEVICE = "auto"` prefers CUDA, then Apple MPS, then CPU. The model and training
+hyperparameters are returned by `get_config()`. Use a new run directory when
+changing those hyperparameters or the data protocol.
+
+## Part 1: Transformer architecture
+
+[part1/transformer.py](part1/transformer.py) contains:
+
+- `MultiHeadAttention`: causal self-attention with an optional padding mask.
+- `TransformerBlock`: pre-LayerNorm attention and feedforward residual branches.
+- `initialize_gpt2_weights`: the course-provided initialization procedure.
+- `GPT2`: token/position embeddings, stacked blocks, final LayerNorm and a tied output layer.
+
+The assignment configuration uses vocabulary 8000, embedding dimension 512,
+4 layers, 8 heads, context length 256 and dropout 0.1: 16,837,632 unique
+parameters.
+
+```python
+from part1.transformer import GPT2
 
 model = GPT2(
-    vocab_size=8000,
-    emb_dim=512,
-    num_layers=4,
-    num_heads=8,
-    dropout=0.1,
-    max_len=256,
+    vocab_size=8000, emb_dim=512, num_layers=4,
+    num_heads=8, dropout=0.1, max_len=256,
 )
-logits = model(x, mask)   # mask is optional
+logits = model(inputs, mask)
 ```
 
-With these hyperparameters the model has about 16.8M parameters.
+| Tensor | Shape | Meaning |
+| --- | --- | --- |
+| Input IDs | `[batch, length]` | Integer token IDs. |
+| Padding mask | `[batch, 1, 1, length]` | True for real input tokens. |
+| Output logits | `[batch, length, vocabulary]` | Scores for predicting the next token. |
 
-### Interface
+The targets are shifted by one token. The model's causal mask blocks attention
+to future positions. The development notebook is
+[notebooks/part1_transformer.ipynb](notebooks/part1_transformer.ipynb); it includes
+the shape check and copy-task sanity check.
 
-| | Shape | Notes |
-|---|---|---|
-| Input `x` | `(batch_size, seq_len)` | Token ids (`torch.long`), `seq_len <= max_len` |
-| `mask` (optional) | `(batch_size, 1, 1, seq_len)` | `1` = real token, `0` = padding. Use `None` if there is no padding |
-| Output | `(batch_size, seq_len, vocab_size)` | Logits, no softmax applied |
+## Part 2: Tokenizer and data preparation
 
-The logits at position `t` predict the token at position `t + 1`, so training
-targets must be shifted by one position.
+[part2/train_tokenizer.py](part2/train_tokenizer.py) fits byte-level BPE with
+8000 tokens, minimum frequency 2, PAD ID 0 and EOS ID 1. The trained
+`tokenizer/babylm_bpe-vocab.json` and `tokenizer/babylm_bpe-merges.txt` are already
+committed. Normal experiments load these files. **Do not retrain the tokenizer
+to continue an existing model.**
 
-### Sanity checks
+[part2/data_loader.py](part2/data_loader.py) provides the group's existing
+functions for loading BabyLM text, encoding a stream, appending EOS after each
+record, creating shifted input/target chunks, and padding/collating batches.
+Long inputs are split into chunks; padded targets equal `-100`.
 
-Run all cells in `atnlp26_27-transformer-question.ipynb`:
+Part 3 reuses those functions and adds a persistent encoded cache plus
+independent generators for the random split, batch shuffle and validation
+loader. The baseline uses 256-token chunks, batch size 32, seed 42 and a 5%
+validation fraction. The existing data produces 64,115 training chunks:
+2004 optimizer updates per epoch.
 
-1. **Shape check**: output shape is `(4, 80, 200)` for the small test model.
-2. **Copy task**: after 15 epochs, validation token accuracy reaches 100%
-   (final val loss ≈ 0.004).
+The split is by random chunks after tokenizer fitting, so it measures held-out
+chunks rather than wholly unseen documents. Preserve the encoded cache to
+retain the exact training stream; the original loader does not pin the upstream
+dataset revision.
 
-## Task 2: Tokenizer and data
+The development notebook is
+[notebooks/part2_tokenizer_data.ipynb](notebooks/part2_tokenizer_data.ipynb).
+Its tokenizer file paths work when the kernel starts in the repository root
+or `notebooks/`.
 
-**All scripts must be run from the repo's root folder** to ensure that Python finds and uses our trained tokenizer.
+## Part 3: Training and BLiMP
 
-### Tokenizer
+[run.py](run.py) coordinates the functions in Part 3. Read
+[part3/README.md](part3/README.md) for the detailed workflow and scoring choices.
 
-`train_tokenizer.py` trains a byte-level BPE tokenizer from scratch. It is trained on the BabyLM Strict-Small training text with a vocabulary size of 8000 - as outlined in Assignment 2. Also, it uses the special tokens `<pad>` (given ID 0) and `<|endoftext|>` (given ID 1). 
+Training uses Adam with learning rate 0.0003, gradient clipping at 1.0, and
+token-weighted cross-entropy that ignores padded targets. Validation runs every
+200 updates and at each epoch end. Completed-epoch checkpoints include model,
+optimizer, random and shuffle states. Rerunning resumes from the latest
+completed epoch; a partial epoch is replayed with its partial CSV rows backed up.
 
-It writes two files:
-- `babylm_bpe-vocab.json`
-- `babylm_bpe-merges.txt`
+BLiMP compares the summed text-token log probabilities of each good/bad
+sentence pair. Good and bad sentences use separate model calls. An unscored
+EOS prefix supplies context for the first token; no terminal EOS is added.
+A strict higher score for the good sentence counts as correct.
 
-**It is important that these are kept together in the repository**. The tokenizer would produce incorrect IDs if you e.g. use the vocab from one run of training and merges from another.
+Full BLiMP contains 67,000 pairs across 67 subtasks and 13 linguistic
+categories. The category figures show accuracy, a 50% chance line and the
+unweighted category mean. Overall accuracy weights every pair equally.
 
-**Do not run `train_tokenizer.py`.** 
-The files are already committed to the repository, so you do not have to run the file. Also, you may produce a different vocabulary if you retrain. In Experiment 2, we must use the precise tokenizer our model was trained on. Therefore, retraining the tokenizer means you also must retrain the model.
+## Outputs and individual commands
 
-### Data loader
+All generated baseline results are under `outputs/baseline/`:
 
-`data_loader.py` turns the dataset into batches suitable for training:
+| Path | Contents |
+| --- | --- |
+| `config.json`, `data.json`, `tokenizer/` | Run settings, data identity and tokenizer snapshot. |
+| `train_steps.csv`, `validation.csv`, `epochs.csv` | Loss records and epoch timing. |
+| `checkpoints/epoch_01.pt` … `epoch_10.pt` | Completed-epoch checkpoints. |
+| `checkpoints/last.pt` | Latest checkpoint for resuming. |
+| `blimp/epoch_01/`, `blimp/epoch_10/` | `pairs.csv` scores and `summary.json` accuracies. |
+| `figures/loss_epoch_01.png`, `loss_all_epochs.png` | First-epoch and full-run loss plots. |
+| `figures/blimp_epoch_01.png`, `blimp_epoch_10.png` | Category accuracy at the two milestones. |
+| `figures/blimp_comparison.png` | Checkpoints compared within categories. |
 
-1. Loads the BabyLM Strict-Small training split from the Hugging Face platform.
-2. Encodes every row with the tokenizer and appends `<|endoftext|>` after each row, giving one long stream of token IDs. The long stream of token IDs takes a few seconds to produce. Therefore, one may consider saving the results.
-3. Cuts the stream into chunks of 256 tokens (meeting the `MAX_SEQUENCE_LENGTH` requirement). Long inputs are split across chunks instead of truncated. Hence, every token is used. The final chunk is padded and its padded targets are set to -100 so the loss ignores them; we want to train the model on "real" tokens.
-4. Randomly holds out 5% of the chunks for validation. Here, we use seed 42 to ensure reproducibility.
-5. Wraps the chunks in DataLoaders with batch size 32, that is, 32 chunks make 1 batch.
+`TRAIN_EVERY = 1` displays every training update. Set it to 10 for fewer
+displayed points; endpoints and the minimum are retained. The CSV always
+contains every update, and the minimum annotations use every recorded value.
 
-### Usage
+Run individual stages from the repository root:
 
-```python
-# everything is inside functions
-from data_loader import get_dataloaders
-
-train_dl, val_dl, tokenizer = get_dataloaders()
-# we need the tokenizer for BLiMP
-
-for inputs, targets, mask in train_dl:
-    logits = model(inputs, mask) # the forward pass, returning logits of [32, 256, 8000]
-    loss = criterion(logits.reshape(-1, vocab_size), targets.reshape(-1)) # compares predictions with the targets
-
-# each pass through the loop yields one batch
-
+```bash
+python -m part3.train
+python -m part3.evaluate_blimp
+python -m part3.plot_results
+python -m part3.download_blimp
 ```
 
-Use `nn.CrossEntropyLoss(ignore_index=-100)` so padded targets are skipped.
+For standalone scoring, set `EPOCH_TO_EVALUATE` near the top of
+`part3/evaluate_blimp.py` to 1 or 10. Keep `PAIRS_PER_SUBTASK = None` for full
+BLiMP. The pipeline automatically evaluates both milestones.
 
-| | Shape | Notes |
-|---|---|---|
-| `inputs` | `(32, 256)` | Token ids |
-| `targets` | `(32, 256)` | `inputs` shifted by one position, -100 for padding |
-| `mask` | `(32, 1, 1, 256)` | `True` = real token, `False` = padding |
+Code, settings, notebooks and tokenizer files belong in Git. Downloaded data,
+encoded caches and generated runs are excluded. Export selected figures and
+summaries separately when sharing the experiment results.
 
-### Quick check
+## Verification
 
+```bash
+python -m pytest -q tests
 ```
-python data_loader.py
-```
 
-This prints the batch shapes, checks that targets are the inputs shifted by
-one, and checks that all IDs fit the vocabulary.
+The checks cover causal/padding masks, target alignment, token-weighted loss,
+sentence scores, long-sentence coverage, sampling, cache reuse, pipeline order
+and exact CPU resume equivalence. Hardware-dependent numerical results can vary.
 
-## Task 3: Experiments
-
-TODO: how to train the model and reproduce Experiment 1 (training/validation loss)
-and Experiment 2 (BLiMP evaluation).
+The restructuring preserves the group's model and mathematical data-processing
+operations. Existing cached tokens, tokenizer files and saved experiment results
+were moved without changing their contents.

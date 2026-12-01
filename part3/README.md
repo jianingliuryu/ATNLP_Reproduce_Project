@@ -4,38 +4,39 @@ Part 3 uses the group's model and data preparation to run two experiments:
 training/validation loss, and BLiMP grammatical acceptability. Results are
 collected after **1 and 10 epochs of the same training run**.
 
-The scripts use ordinary functions called from `main()`. Change Python settings
-in `part3_config.py`, then run the scripts without command-line arguments.
+The scripts use ordinary functions called from `main()`. Run the commands
+below from the repository root. Change experiment settings in
+`configs/settings.py`, then run the pipeline without command-line arguments.
 
 ## How this builds on Parts 1 and 2
 
 | Existing work | How Part 3 uses it |
 | --- | --- |
-| Part 1: `transformer.py` | Instantiates the group's `GPT2`; its forward pass returns vocabulary logits for each input position. |
-| Part 2: `train_tokenizer.py` | Already produced the committed BPE vocabulary and merges. It is not run again. |
-| Part 2: `babylm_bpe-vocab.json` and `babylm_bpe-merges.txt` | Loads these exact files for both training and BLiMP scoring. |
-| Part 2: `data_loader.py` | Reuses `get_token_stream`, `make_chunks` and `make_collate_fn` to encode, shift targets, pad and mask the data. |
+| Part 1: `part1/transformer.py` | Instantiates the group's `GPT2`; its forward pass returns vocabulary logits for each input position. |
+| Part 2: `part2/train_tokenizer.py` | Already produced the committed BPE vocabulary and merges. It is not run again. |
+| `tokenizer/babylm_bpe-vocab.json` and `tokenizer/babylm_bpe-merges.txt` | Loads these exact files for both training and BLiMP scoring. |
+| Part 2: `part2/data_loader.py` | Reuses `get_token_stream`, `make_chunks` and `make_collate_fn` to encode, shift targets, pad and mask the data. |
 | Draft loader and notebooks | Remain reference material; Part 3 does not execute them. |
 
-The original implementations, notebooks and tokenizer files are unchanged.
 Part 3 adds the training loop, validation, checkpointing, benchmark scoring and
-figures around them.
+figures around the group's original algorithms. Restructuring updates paths and
+imports; the model, token IDs, loss and scoring conventions are preserved.
 
 ## Files and reading order
 
-Start with `part3_config.py` and `run.py` to see the settings and overall flow.
-Then read `train.py` for Experiment 1 and `evaluate_blimp.py` for Experiment 2.
+Start with `configs/settings.py` and `run.py` to see the settings and overall flow.
+Then read `part3/train.py` for Experiment 1 and `part3/evaluate_blimp.py` for Experiment 2.
 
 | File | Main responsibility |
 | --- | --- |
-| `part3_config.py` | Shared settings and a plain dictionary of model/training hyperparameters. |
+| `configs/settings.py` | Shared settings and a plain dictionary of model/training hyperparameters. |
 | `run.py` | Calls training, plotting and BLiMP evaluation at each milestone. |
-| `train.py` | Computes loss, updates weights, validates, saves epochs and resumes training. |
-| `part3_data.py` | Loads the tokenizer, caches encoded BabyLM IDs and creates the train/validation loaders. |
-| `evaluate_blimp.py` | Scores good/bad sentences separately and summarizes pair accuracy. |
-| `download_blimp.py` | Downloads the fixed official BLiMP dataset once, then reuses it. |
-| `plot_results.py` | Creates loss and BLiMP figures from saved CSV/JSON results. |
-| `part3_utils.py` | Small shared helpers for files, checkpoints, devices and random states. |
+| `part3/train.py` | Computes loss, updates weights, validates, saves epochs and resumes training. |
+| `part3/data.py` | Loads the tokenizer, caches encoded BabyLM IDs and creates the train/validation loaders. |
+| `part3/evaluate_blimp.py` | Scores good/bad sentences separately and summarizes pair accuracy. |
+| `part3/download_blimp.py` | Downloads the fixed official BLiMP dataset once, then reuses it. |
+| `part3/plot_results.py` | Creates loss and BLiMP figures from saved CSV/JSON results. |
+| `part3/utils.py` | Small shared helpers for files, checkpoints, devices and random states. |
 | `tests/test_part3.py`, `tests/test_run.py` | Offline checks of scoring, masking, resume behavior and pipeline order. |
 
 Each function has a docstring describing its purpose. Comments explain the
@@ -48,16 +49,16 @@ From the repository directory, activate an environment with the dependencies:
 ```bash
 python3 -m venv ../atnlp-env
 source ../atnlp-env/bin/activate
-python -m pip install -r requirements-part3.txt
+python -m pip install -r requirements.txt
 ```
 
-Check these settings in `part3_config.py`:
+Check these settings in `configs/settings.py`:
 
 ```python
 SMOKE_TEST = False
 MILESTONES = [1, 10]
 DEVICE = "auto"
-TRAIN_EVERY = 10
+TRAIN_EVERY = 1
 BLIMP_BATCH_SIZE = 16
 ```
 
@@ -75,7 +76,7 @@ For each milestone, `run_pipeline()` does the following:
 4. Draw its category-accuracy chart and, once both exist, the comparison chart.
 
 BLiMP data is downloaded before the first stage so it is ready for evaluation.
-The existing real epoch-one checkpoint in `runs/baseline` is reused. Training
+The existing real epoch-one checkpoint in `outputs/baseline` is reused. Training
 then continues from the latest completed epoch towards epoch 10. Completed
 BLiMP results for the same checkpoint are also reused on later runs.
 
@@ -86,12 +87,12 @@ Use `MILESTONES = [1]` to stop after the epoch-one results. Change it back to
 
 | Setting | Meaning |
 | --- | --- |
-| `RUN_DIR` | Real experiment folder; defaults to `runs/baseline`. |
-| `SMOKE_RUN_DIR` | Separate diagnostic folder; defaults to `runs/simple-smoke`. |
+| `RUN_DIR` | Real experiment folder; defaults to `outputs/baseline`. |
+| `SMOKE_RUN_DIR` | Separate diagnostic folder; defaults to `outputs/smoke/default`. |
 | `SMOKE_TEST` | Selects tiny synthetic training data, a smaller model and 16 BLiMP pairs per subtask. |
 | `MILESTONES` | Epochs at which to collect results; normally `[1, 10]`. |
 | `DEVICE` | `"auto"` prefers CUDA, then Apple MPS, then CPU. Can also be set explicitly. |
-| `TRAIN_EVERY` | Display one training-loss point every N optimizer steps; all steps remain logged. |
+| `TRAIN_EVERY` | Display every Nth training step, plus endpoints and the minimum; all steps remain logged. |
 | `BLIMP_BATCH_SIZE` | Number of independent sentences processed together during scoring. |
 
 Model and training hyperparameters are in `get_config()`: vocabulary 8000,
@@ -113,9 +114,9 @@ target epoch or validation frequency is allowed.
 The same shared settings are used when running a script directly:
 
 ```bash
-python train.py
-python evaluate_blimp.py
-python plot_results.py
+python -m part3.train
+python -m part3.evaluate_blimp
+python -m part3.plot_results
 ```
 
 - `train.py` trains/resumes up to the last epoch in `MILESTONES`. It only
@@ -127,13 +128,14 @@ python plot_results.py
 - `plot_results.py` redraws the loss plots and available milestone BLiMP
   summaries. In real mode it selects full benchmark results; in smoke mode
   it selects the 16-pairs-per-subtask diagnostics.
-- `download_blimp.py` can also be run separately to prepare the benchmark.
+- `python -m part3.download_blimp` can also be run separately to prepare the benchmark.
 
 An optional sampled real-model summary can be plotted by calling
 `plot_blimp([summary_path], output_dir)` from `plot_results.py`.
 
-There are no argument parsers. Old command-line flags are rejected with a short
-message directing you to the Python settings.
+The pipeline, training, scoring and plotting use Python settings. Old flags
+for those scripts are rejected with a message pointing to the settings file.
+The standalone downloader retains its optional output-directory/revision flags.
 
 ## Experiment 1: loss and checkpoints
 
@@ -148,8 +150,13 @@ Validation disables dropout and gradient tracking, then restores training mode.
 
 The current full data preparation yields 64,115 training chunks and batch size
 32, giving **2004 optimizer steps per epoch**. Each batch loss is saved. The
-plot displays every tenth step by default, while the minimum stars and labeled
-boxes use **all recorded values**, including points between displayed steps.
+plot displays every step with the current settings. If `TRAIN_EVERY = 10`, it
+shows every tenth step plus the first, last and lowest-loss training steps.
+The blue line therefore passes through the training-minimum star even when its
+step is between the regular display points.
+The minimum stars and labeled boxes use **all recorded values**.
+Set `TRAIN_EVERY = 1` to display every training update, then run
+`python -m part3.plot_results` to redraw the saved results.
 
 Checkpoints contain model weights, optimizer state, completed epoch, optimizer
 step, settings, data identity, PyTorch random states and the shuffle-generator
@@ -197,7 +204,7 @@ reporting benchmark results.
 ## Where results are saved
 
 All paths below are relative to the selected run directory, normally
-`runs/baseline`.
+`outputs/baseline`.
 
 | Path | Contents |
 | --- | --- |
@@ -215,8 +222,8 @@ All paths below are relative to the selected run directory, normally
 | `figures/blimp_epoch_01.png`, `blimp_epoch_10.png` | Category accuracy for each milestone. |
 | `figures/blimp_comparison.png` | Both checkpoints compared within each category. |
 
-Reusable input data is stored at repository level in `cache/`: the encoded
-BabyLM token stream and `cache/blimp/` benchmark files.
+Reusable input data is stored in `data/cache/babylm_tokens.pt` and
+`data/blimp/`. The existing cached stream was moved here without re-encoding.
 
 ## Verification
 
@@ -226,7 +233,7 @@ Run the offline checks with:
 python -m pytest -q tests
 ```
 
-The readability refactor passes 31 checks, including causal masking, padding,
+All 34 automated checks pass. They cover causal masking, padding, cache reuse,
 target alignment, summed sentence scoring, long-sentence coverage, sampling,
 pipeline order and exact CPU resume equivalence. A separate tiny-model run
 completed the epoch-1/epoch-10 pipeline and generated all five figures;
@@ -234,6 +241,7 @@ rerunning reused its checkpoints and evaluations.
 
 The real epoch-one weights and metrics are unchanged. The refactored scorer
 also reproduces all 134 saved reference sentence scores exactly on CPU.
-The full ten-epoch BabyLM run and full BLiMP evaluations still need to be run.
+The real epoch-one full BLiMP evaluation is already saved. The remaining
+nine BabyLM epochs and the epoch-ten full evaluation still need to be run.
 Use the same software environment and device when comparing runs; exact
 numerical equivalence has only been checked on CPU.

@@ -7,12 +7,12 @@ import torch
 from tokenizers import ByteLevelBPETokenizer
 from torch.utils.data import DataLoader, TensorDataset, random_split
 
-import data_loader as original
-from part3_config import PROJECT_ROOT
-from part3_utils import sha256_file
+from part2 import data_loader as original
+from configs.settings import CACHE_DIR, TOKENIZER_DIR
+from part3.utils import sha256_file
 
 
-def tokenizer_hashes(directory=PROJECT_ROOT):
+def tokenizer_hashes(directory=TOKENIZER_DIR):
     """Identify the two tokenizer files so training and scoring use the same IDs."""
     directory = Path(directory)
     return {
@@ -21,7 +21,7 @@ def tokenizer_hashes(directory=PROJECT_ROOT):
     }
 
 
-def load_tokenizer(expected_hashes=None, directory=PROJECT_ROOT):
+def load_tokenizer(expected_hashes=None, directory=TOKENIZER_DIR):
     """Read the already-trained tokenizer; do not train a new vocabulary."""
     directory = Path(directory)
     if expected_hashes is not None and tokenizer_hashes(directory) != expected_hashes:
@@ -48,20 +48,22 @@ def smoke_stream(tokenizer):
 
 
 def load_token_stream(tokenizer, cache_dir):
-    """Reuse encoded BabyLM IDs, or call the group's original encoder once.
+    """Reuse saved BabyLM IDs, or call the group's encoder once.
 
-    The cache name uses the same calculation as before this refactor, so the
-    existing BabyLM cache is reused. It depends on the tokenizer and loader.
+    The existing cache was moved to this stable filename during restructuring.
+    Moving source files therefore does not require downloading or encoding the
+    corpus again. The saved tokenizer hashes identify the token-ID vocabulary.
     """
     cache_dir = Path(cache_dir)
     cache_dir.mkdir(parents=True, exist_ok=True)
     hashes = tokenizer_hashes()
-    cache_key = str(sorted(hashes.items())) + sha256_file(Path(original.__file__))
-    cache_key = hashlib.sha256(cache_key.encode()).hexdigest()[:16]
-    cache = cache_dir / f"babylm_{cache_key}.pt"
+    cache = cache_dir / "babylm_tokens.pt"
 
     if cache.exists():
-        return torch.load(cache, map_location="cpu", weights_only=True)["ids"]
+        saved = torch.load(cache, map_location="cpu", weights_only=True)
+        if saved["tokenizer_sha256"] != hashes:
+            raise ValueError("The cached data uses a different tokenizer.")
+        return saved["ids"]
 
     ids = original.get_token_stream(tokenizer)
     temporary = cache.with_suffix(".tmp")
@@ -85,7 +87,7 @@ def prepare_data(config, cache_dir=None):
         ids = smoke_stream(tokenizer)
         source = "offline synthetic text (SMOKE TEST ONLY)"
     else:
-        ids = load_token_stream(tokenizer, cache_dir or PROJECT_ROOT / "cache")
+        ids = load_token_stream(tokenizer, cache_dir or CACHE_DIR)
         source = "BabyLM-community/BabyLM-2026-Strict-Small"
 
     pad_id = tokenizer.token_to_id("<pad>")

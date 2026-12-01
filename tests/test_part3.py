@@ -10,13 +10,14 @@ import torch
 from torch import nn
 from torch.utils.data import DataLoader, TensorDataset
 
-from data_loader import make_chunks, make_collate_fn
-from transformer import GPT2
-from evaluate_blimp import read_pairs, sample_per_subtask, score_sentences, summarize
-from part3_config import get_config, model_settings
-from part3_data import load_tokenizer, prepare_data, tokenizer_hashes
-from part3_utils import load_checkpoint
-from train import evaluate, rewind_partial_logs, run_training, token_nll
+from part2.data_loader import get_tokenizer, make_chunks, make_collate_fn
+from part2 import data_loader
+from part1.transformer import GPT2
+from part3.evaluate_blimp import read_pairs, sample_per_subtask, score_sentences, summarize
+from configs.settings import get_config, model_settings
+from part3.data import load_token_stream, load_tokenizer, prepare_data, tokenizer_hashes
+from part3.utils import load_checkpoint
+from part3.train import evaluate, rewind_partial_logs, run_training, token_nll
 
 
 @pytest.fixture(autouse=True)
@@ -153,6 +154,31 @@ def test_tokenizer_identity_is_enforced():
     expected["vocab.json"] = "wrong"
     with pytest.raises(ValueError, match="tokenizer differs"):
         load_tokenizer(expected)
+
+
+def test_tokenizer_paths_work_outside_the_repository(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    sentence = "The dog sleeps."
+    assert get_tokenizer().encode(sentence).ids == load_tokenizer().encode(sentence).ids
+
+
+def test_saved_token_stream_is_reused_without_downloading(tmp_path, monkeypatch):
+    ids = torch.tensor([1, 2, 3, 1], dtype=torch.long)
+    torch.save({"ids": ids, "tokenizer_sha256": tokenizer_hashes()},
+               tmp_path / "babylm_tokens.pt")
+
+    def forbidden(*args):
+        pytest.fail("A matching encoded cache must not download or re-encode BabyLM")
+
+    monkeypatch.setattr(data_loader, "get_token_stream", forbidden)
+    assert torch.equal(load_token_stream(load_tokenizer(), tmp_path), ids)
+
+
+def test_saved_token_stream_rejects_a_different_tokenizer(tmp_path):
+    torch.save({"ids": torch.tensor([1, 2, 3]), "tokenizer_sha256": {}},
+               tmp_path / "babylm_tokens.pt")
+    with pytest.raises(ValueError, match="different tokenizer"):
+        load_token_stream(load_tokenizer(), tmp_path)
 
 
 def test_group_accuracy_uses_pair_counts_and_strict_ties():

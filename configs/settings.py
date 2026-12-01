@@ -1,24 +1,26 @@
 """Settings shared by the Part 3 scripts.
-
-Change the settings here, then run a script without command-line arguments.
-The group's transformer, tokenizer files and data_loader.py are not modified.
+Change the settings here, then run python run.py from the repository root.
 """
 
 from pathlib import Path
 
-PROJECT_ROOT = Path(__file__).resolve().parent
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+TOKENIZER_DIR = PROJECT_ROOT / "tokenizer"
+DATA_DIR = PROJECT_ROOT / "data"
+CACHE_DIR = DATA_DIR / "cache"
+OUTPUT_DIR = PROJECT_ROOT / "outputs"
 
 # The real experiment and a small diagnostic use separate result folders.
-RUN_DIR = PROJECT_ROOT / "runs" / "baseline"
-SMOKE_RUN_DIR = PROJECT_ROOT / "runs" / "simple-smoke"
+RUN_DIR = OUTPUT_DIR / "baseline"
+SMOKE_RUN_DIR = OUTPUT_DIR / "smoke" / "default"
 SMOKE_TEST = False
 
 # [1, 10] produces the required results. Use [1] to stop after epoch one.
 MILESTONES = [1, 10]
 DEVICE = "auto"                 # "auto", "cpu", "mps" or "cuda"
-TRAIN_EVERY = 10                # Display a training-loss point every 10 updates.
+TRAIN_EVERY = 1                # Display every update; use 10 for a less dense line.
 BLIMP_BATCH_SIZE = 16
-BLIMP_DIR = PROJECT_ROOT / "cache" / "blimp"
+BLIMP_DIR = DATA_DIR / "blimp"
 IGNORE_INDEX = -100
 
 

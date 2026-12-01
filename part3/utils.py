@@ -12,11 +12,11 @@ import torch
 def check_arguments():
     """Reject old CLI flags, which could otherwise be silently ignored.
 
-    Settings now live in part3_config.py. For example, an old --smoke-test flag
+    Settings now live in configs/settings.py. For example, an old --smoke-test flag
     must not accidentally start the real experiment after removing argparse.
     """
     if len(sys.argv) > 1:
-        raise SystemExit("Run this script without arguments. Edit part3_config.py for settings.")
+        raise SystemExit("Run this script without arguments. Edit configs/settings.py for settings.")
 
 
 def sha256_file(path):

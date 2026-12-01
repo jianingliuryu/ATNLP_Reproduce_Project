@@ -1,16 +1,16 @@
 """Run Part 3: training losses and BLiMP results after epochs 1 and 10.
 
-Edit part3_config.py, then run: python run.py
+Edit configs/settings.py, then run: python run.py
 The main function below shows the shared settings used for the pipeline.
 """
 
-from part3_config import DEVICE, MILESTONES, SMOKE_TEST, TRAIN_EVERY, BLIMP_BATCH_SIZE
-from part3_config import get_config, get_run_dir
-from part3_utils import blimp_result_dir, check_arguments
-from download_blimp import download
-from train import run_training
-from evaluate_blimp import evaluate_checkpoint
-from plot_results import plot_losses, plot_blimp
+from configs.settings import DEVICE, MILESTONES, SMOKE_TEST, TRAIN_EVERY, BLIMP_BATCH_SIZE, BLIMP_DIR
+from configs.settings import get_config, get_run_dir
+from part3.utils import blimp_result_dir, check_arguments
+from part3.download_blimp import download
+from part3.train import run_training
+from part3.evaluate_blimp import evaluate_checkpoint
+from part3.plot_results import plot_losses, plot_blimp
 
 
 def run_pipeline(config, run_dir, milestones, device_name="auto"):
@@ -20,7 +20,7 @@ def run_pipeline(config, run_dir, milestones, device_name="auto"):
     reuses saved scores for the same weights. The final training stage therefore
     continues the epoch-one model rather than starting a second model.
     """
-    data_dir = download()
+    data_dir = download(BLIMP_DIR)
     summaries = []
     sample_size = 16 if config["smoke_test"] else None
     mode = "SMOKE TEST" if config["smoke_test"] else "BABYLM BASELINE"

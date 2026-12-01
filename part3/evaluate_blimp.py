@@ -10,13 +10,13 @@ from pathlib import Path
 
 import torch
 
-from transformer import GPT2
-from part3_config import IGNORE_INDEX, PROJECT_ROOT, SMOKE_TEST, DEVICE, BLIMP_BATCH_SIZE
-from part3_config import get_run_dir, model_settings
-from part3_data import load_tokenizer
-from part3_utils import load_checkpoint, choose_device, sha256_file, write_json
-from part3_utils import blimp_result_dir, check_arguments
-from download_blimp import download
+from part1.transformer import GPT2
+from configs.settings import IGNORE_INDEX, TOKENIZER_DIR, SMOKE_TEST, DEVICE, BLIMP_BATCH_SIZE, BLIMP_DIR
+from configs.settings import get_run_dir, model_settings
+from part3.data import load_tokenizer
+from part3.utils import load_checkpoint, choose_device, sha256_file, write_json
+from part3.utils import blimp_result_dir, check_arguments
+from part3.download_blimp import download
 
 # These settings are used when running this file directly.
 EPOCH_TO_EVALUATE = 1
@@ -165,7 +165,7 @@ def evaluate_checkpoint(checkpoint_path, data_dir, output_dir=None,
     snapshot = run_dir / "tokenizer"
     tokenizer = load_tokenizer(
         checkpoint["data_signature"]["tokenizer_sha256"],
-        snapshot if snapshot.exists() else PROJECT_ROOT,
+        snapshot if snapshot.exists() else TOKENIZER_DIR,
     )
     device = choose_device(device_name)
     model = GPT2(**model_settings(config)).to(device)
@@ -226,7 +226,7 @@ def main():
     run_dir = get_run_dir(SMOKE_TEST)
     checkpoint = run_dir / "checkpoints" / f"epoch_{EPOCH_TO_EVALUATE:02d}.pt"
     sample_size = 16 if SMOKE_TEST else PAIRS_PER_SUBTASK
-    data_dir = download()
+    data_dir = download(BLIMP_DIR)
     evaluate_checkpoint(checkpoint, data_dir, device_name=DEVICE,
                         batch_size=BLIMP_BATCH_SIZE, pairs_per_subtask=sample_size)
 

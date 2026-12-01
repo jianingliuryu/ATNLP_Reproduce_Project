@@ -2,7 +2,7 @@
 
 The data loader has already shifted the targets. This file computes the loss,
 updates the parameters, measures validation loss and saves completed epochs.
-Run it without arguments; settings are in part3_config.py.
+Run it without arguments; settings are in configs/settings.py.
 """
 
 import csv
@@ -14,12 +14,12 @@ from pathlib import Path
 import torch
 import torch.nn.functional as F
 
-from transformer import GPT2
-from part3_config import IGNORE_INDEX, PROJECT_ROOT, SMOKE_TEST, DEVICE
-from part3_config import get_config, get_run_dir, model_settings
-from part3_data import prepare_data
-from part3_utils import append_csv, write_json, save_checkpoint, load_checkpoint
-from part3_utils import choose_device, capture_rng, restore_rng, sha256_file, check_arguments
+from part1.transformer import GPT2
+from configs.settings import IGNORE_INDEX, PROJECT_ROOT, TOKENIZER_DIR, SMOKE_TEST, DEVICE
+from configs.settings import get_config, get_run_dir, model_settings
+from part3.data import prepare_data
+from part3.utils import append_csv, write_json, save_checkpoint, load_checkpoint
+from part3.utils import choose_device, capture_rng, restore_rng, sha256_file, check_arguments
 
 
 def token_nll(logits, targets):
@@ -208,7 +208,7 @@ def run_training(config, run_dir, device_name="auto"):
     snapshot = run_dir / "tokenizer"
     snapshot.mkdir(exist_ok=True)
     for suffix in ["vocab.json", "merges.txt"]:
-        shutil.copy2(PROJECT_ROOT / f"babylm_bpe-{suffix}", snapshot)
+        shutil.copy2(TOKENIZER_DIR / f"babylm_bpe-{suffix}", snapshot)
 
     print(f"Device: {device}; training batches: {len(train_loader)}; "
           f"validation batches: {len(val_loader)}", flush=True)
@@ -226,7 +226,7 @@ def run_training(config, run_dir, device_name="auto"):
             "config": config, "model_state": model.state_dict(),
             "optimizer_state": optimizer.state_dict(), "rng_state": capture_rng(device),
             "shuffle_state": shuffle.get_state(), "data_signature": info,
-            "model_source_sha256": sha256_file(PROJECT_ROOT / "transformer.py"),
+            "model_source_sha256": sha256_file(PROJECT_ROOT / "part1" / "transformer.py"),
             "device": str(device),
         }
         save_checkpoint(run_dir / "checkpoints" / f"epoch_{epoch:02d}.pt", saved)

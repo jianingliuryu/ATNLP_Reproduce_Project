@@ -7,10 +7,10 @@ import pytest
 import torch
 
 import run as pipeline
-import train
-import evaluate_blimp
-from part3_config import get_config
-from part3_utils import check_arguments, sha256_file
+from part3 import train
+from part3 import evaluate_blimp
+from configs.settings import get_config
+from part3.utils import check_arguments, sha256_file
 
 
 def checkpoint_metadata(path, epoch, config):
@@ -91,8 +91,10 @@ def test_mismatched_results_are_preserved_and_rejected(tmp_path):
 def test_epoch_one_is_evaluated_before_continuing_to_ten(tmp_path, monkeypatch):
     calls, plotted = [], []
     config = get_config()
+    original_config = config.copy()
 
-    def download():
+    def download(output_dir):
+        assert output_dir == pipeline.BLIMP_DIR
         calls.append("download")
         return tmp_path / "benchmark"
 
@@ -117,12 +119,12 @@ def test_epoch_one_is_evaluated_before_continuing_to_ten(tmp_path, monkeypatch):
                      "train:10", "evaluate:epoch_10"]
     assert plotted[-1] == [tmp_path / "blimp/epoch_01/summary.json",
                           tmp_path / "blimp/epoch_10/summary.json"]
-    assert config["epochs"] == 10   # The stage copies did not modify the settings.
+    assert config == original_config   # Stage copies did not modify the settings.
 
 
 def test_smoke_pipeline_samples_each_subtask(tmp_path, monkeypatch):
     sample_sizes = []
-    monkeypatch.setattr(pipeline, "download", lambda: tmp_path / "benchmark")
+    monkeypatch.setattr(pipeline, "download", lambda output_dir: tmp_path / "benchmark")
     monkeypatch.setattr(pipeline, "run_training",
                         lambda *args: tmp_path / "checkpoints/epoch_01.pt")
     monkeypatch.setattr(pipeline, "evaluate_checkpoint",
