@@ -16,7 +16,6 @@ training/validation loss and BLiMP grammatical acceptability.
 | [data/](data/) | Local encoded BabyLM cache and downloaded BLiMP files. |
 | [outputs/](outputs/) | Local experiment checkpoints, CSV logs, evaluations and figures. |
 | [notebooks/](notebooks/) | Part 1 and Part 2 development notebooks and sanity checks. |
-| [tests/](tests/) | Offline correctness and reproducibility checks. |
 | [run.py](run.py) | Entry point coordinating both Part 3 experiments. |
 
 ## Installation
@@ -191,9 +190,8 @@ summaries separately when sharing the experiment results.
 
 ## Verification
 
-```bash
-python -m pytest -q tests
-```
+The implementation was verified locally with 34 automated checks. The development
+test files are kept locally and excluded from the published repository.
 
 The checks cover causal/padding masks, target alignment, token-weighted loss,
 sentence scores, long-sentence coverage, sampling, cache reuse, pipeline order

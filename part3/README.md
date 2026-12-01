@@ -37,7 +37,6 @@ Then read `part3/train.py` for Experiment 1 and `part3/evaluate_blimp.py` for Ex
 | `part3/download_blimp.py` | Downloads the fixed official BLiMP dataset once, then reuses it. |
 | `part3/plot_results.py` | Creates loss and BLiMP figures from saved CSV/JSON results. |
 | `part3/utils.py` | Small shared helpers for files, checkpoints, devices and random states. |
-| `tests/test_part3.py`, `tests/test_run.py` | Offline checks of scoring, masking, resume behavior and pipeline order. |
 
 Each function has a docstring describing its purpose. Comments explain the
 important tensor operations, token alignment and choices that affect results.
@@ -227,13 +226,8 @@ Reusable input data is stored in `data/cache/babylm_tokens.pt` and
 
 ## Verification
 
-Run the offline checks with:
-
-```bash
-python -m pytest -q tests
-```
-
-All 34 automated checks pass. They cover causal masking, padding, cache reuse,
+All 34 local automated checks pass. The development test files are kept locally
+and excluded from the published repository. They cover causal masking, padding, cache reuse,
 target alignment, summed sentence scoring, long-sentence coverage, sampling,
 pipeline order and exact CPU resume equivalence. A separate tiny-model run
 completed the epoch-1/epoch-10 pipeline and generated all five figures;
