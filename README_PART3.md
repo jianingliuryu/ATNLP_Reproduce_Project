@@ -11,6 +11,7 @@ are preserved.
 | `part3_config.py` | Assignment settings and a separate tiny diagnostic configuration |
 | `part3_data.py` | Adapter around the existing stream, chunking and collate functions |
 | `part3_utils.py` | Checkpoints, random states, hashes and experiment metadata |
+| `run.py` | Coordinate both experiments and figures for epochs 1 and 10 |
 | `train.py` | Experiment 1: training, validation, logging and epoch-boundary resume |
 | `download_blimp.py` | Download the official benchmark at a fixed Git revision |
 | `evaluate_blimp.py` | Experiment 2: sentence scores, individual decisions and summaries |
@@ -20,6 +21,72 @@ are preserved.
 The new `runs/.gitignore` and `cache/.gitignore` exclude generated weights and
 data without changing the existing root `.gitignore`. Select final CSVs and
 figures can be copied to a separate results directory for submission or Git.
+
+## Run the whole pipeline
+
+After installing the requirements below, use this single entry point:
+
+```bash
+python -B run.py --dry-run
+python -B run.py
+```
+
+The dry run prints the plan without training, scoring, downloading or writing
+outputs. The normal command uses `runs/baseline` and performs these stages:
+
+1. Download or verify the pinned BLiMP files.
+2. Train to epoch 1, or reuse the existing epoch-one checkpoint.
+3. Generate the loss plots and run or reuse full BLiMP evaluation for epoch 1.
+4. Resume the same experiment to **10 total epochs**.
+5. Generate the final loss plots, epoch-1 and epoch-10 BLiMP category plots, and
+   the direct category comparison.
+
+The results are under `runs/baseline/figures/`: `loss_epoch_01.png`,
+`loss_all_epochs.png`, `blimp_epoch_01.png`, `blimp_epoch_10.png`, and
+`blimp_comparison.png`. Detailed CSVs and metadata remain in the run directory.
+The default plotting interval is every 10 updates, with the true recorded
+training and validation minima annotated.
+
+For the currently trained baseline, epoch 1 is reused and training continues
+for the remaining nine epochs. If interrupted after a later completed epoch,
+rerun the same command: it resumes `last.pt`. Matching completed BLiMP stages
+are reused after checking checkpoint/scorer/benchmark identities and pair counts.
+Partial scoring outputs are preserved before that scoring stage restarts.
+Incompatible completed outputs cause an error rather than being overwritten;
+move that evaluation folder aside to keep it, then rerun the pipeline.
+
+Useful options:
+
+```bash
+# Only complete the epoch-one training and evaluation results.
+python -B run.py --until-epoch 1
+
+# Choose an available accelerator explicitly, or use the default auto selection.
+python -B run.py --device mps
+
+# Keep a separate experiment in a different directory.
+python -B run.py --run-dir runs/another_baseline
+
+# Change only the displayed density of the training-loss line.
+python -B run.py --train-every 20
+
+# Test the complete 1-to-10 orchestration with a tiny diagnostic model.
+python -B run.py --smoke-test --device cpu --run-dir runs/pipeline-smoke
+```
+
+Smoke mode uses synthetic training text and 16 BLiMP pairs per subtask, and all
+its figures are labeled diagnostic. It cannot be mixed into a formal baseline
+directory. New formal runs use the assignment settings; continued runs use
+their recorded configuration. No original implementation file is modified.
+The individual scripts documented below remain available for running stages
+separately. In `run.py`, start reading at `run_pipeline()` for the execution
+order; the smaller helpers above it handle reuse and identity checks.
+
+On 1 December 2026 the full diagnostic runner was executed through epochs 1
+and 10, including both sampled BLiMP evaluations and all five figures. The
+automated suite has 30 passing tests, covering dry-run behavior, checkpoint
+reuse, resume selection, mode separation, cached evaluation reuse and rejection
+of mismatched results. This does not constitute a full BabyLM ten-epoch run.
 
 ## Install and verify
 
