@@ -1,50 +1,71 @@
-"""Settings for Part 3. The existing model and loader stay unchanged."""
+"""Settings shared by the Part 3 scripts.
 
-from dataclasses import asdict, dataclass
+Change the settings here, then run a script without command-line arguments.
+The group's transformer, tokenizer files and data_loader.py are not modified.
+"""
+
 from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parent
+
+# The real experiment and a small diagnostic use separate result folders.
+RUN_DIR = PROJECT_ROOT / "runs" / "baseline"
+SMOKE_RUN_DIR = PROJECT_ROOT / "runs" / "simple-smoke"
+SMOKE_TEST = False
+
+# [1, 10] produces the required results. Use [1] to stop after epoch one.
+MILESTONES = [1, 10]
+DEVICE = "auto"                 # "auto", "cpu", "mps" or "cuda"
+TRAIN_EVERY = 10                # Display a training-loss point every 10 updates.
+BLIMP_BATCH_SIZE = 16
+BLIMP_DIR = PROJECT_ROOT / "cache" / "blimp"
 IGNORE_INDEX = -100
 
 
-@dataclass(frozen=True)
-class TrainConfig:
-    vocab_size: int = 8000
-    emb_dim: int = 512
-    num_layers: int = 4
-    num_heads: int = 8
-    dropout: float = 0.1
-    max_len: int = 256
-    batch_size: int = 32
-    learning_rate: float = 3e-4
-    grad_clip: float = 1.0
-    seed: int = 42
-    val_fraction: float = 0.05
-    epochs: int = 10
-    validate_every: int = 200
-    smoke_test: bool = False
+def get_config(smoke_test=False):
+    """Return a plain dictionary containing the assignment hyperparameters.
 
-    def validate(self):
-        for name in ("vocab_size", "emb_dim", "num_layers", "num_heads", "max_len", "batch_size", "epochs", "validate_every"):
-            if getattr(self, name) <= 0:
-                raise ValueError(f"{name} must be positive")
-        if self.emb_dim % self.num_heads:
-            raise ValueError("emb_dim must be divisible by num_heads")
-        if not 0 <= self.dropout < 1 or not 0 < self.val_fraction < 1:
-            raise ValueError("dropout or val_fraction is outside its valid range")
-        if self.learning_rate <= 0 or self.grad_clip <= 0:
-            raise ValueError("learning_rate and grad_clip must be positive")
-
-    def model_kwargs(self):
-        return {key: getattr(self, key) for key in
-                ("vocab_size", "emb_dim", "num_layers", "num_heads", "dropout", "max_len")}
-
-    def to_dict(self):
-        return asdict(self)
+    Returning a new dictionary lets run.py set the current target epoch without
+    changing the settings used elsewhere. Smoke settings are only for testing.
+    """
+    config = {
+        "vocab_size": 8000,
+        "emb_dim": 512,
+        "num_layers": 4,
+        "num_heads": 8,
+        "dropout": 0.1,
+        "max_len": 256,
+        "batch_size": 32,
+        "learning_rate": 3e-4,
+        "grad_clip": 1.0,
+        "seed": 42,
+        "val_fraction": 0.05,
+        "epochs": MILESTONES[-1],
+        "validate_every": 200,
+        "smoke_test": smoke_test,
+    }
+    if smoke_test:
+        config.update({
+            "emb_dim": 64, "num_layers": 2, "num_heads": 4,
+            "max_len": 32, "batch_size": 4, "validate_every": 5,
+        })
+    return config
 
 
-def smoke_config():
-    """A clearly labeled, offline diagnostic, not the assignment experiment."""
-    return TrainConfig(emb_dim=64, num_layers=2, num_heads=4, max_len=32,
-                       batch_size=4, dropout=0.1, epochs=1, validate_every=5,
-                       smoke_test=True)
+def model_settings(config):
+    """Select the settings accepted by the group's GPT2 constructor."""
+    return {
+        "vocab_size": config["vocab_size"],
+        "emb_dim": config["emb_dim"],
+        "num_layers": config["num_layers"],
+        "num_heads": config["num_heads"],
+        "dropout": config["dropout"],
+        "max_len": config["max_len"],
+    }
+
+
+def get_run_dir(smoke_test=False):
+    """Keep diagnostic outputs separate from the real BabyLM experiment."""
+    if smoke_test:
+        return SMOKE_RUN_DIR
+    return RUN_DIR

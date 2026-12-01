@@ -1,8 +1,8 @@
 """Offline checks of experiment semantics and the existing model interface."""
 
 import csv
+import json
 import math
-from dataclasses import replace
 from types import SimpleNamespace
 
 import pytest
@@ -13,7 +13,7 @@ from torch.utils.data import DataLoader, TensorDataset
 from data_loader import make_chunks, make_collate_fn
 from transformer import GPT2
 from evaluate_blimp import read_pairs, sample_per_subtask, score_sentences, summarize
-from part3_config import TrainConfig, smoke_config
+from part3_config import get_config, model_settings
 from part3_data import load_tokenizer, prepare_data, tokenizer_hashes
 from part3_utils import load_checkpoint
 from train import evaluate, rewind_partial_logs, run_training, token_nll
@@ -30,7 +30,7 @@ def tiny_model():
 
 
 def test_assignment_parameter_count_and_tied_weights():
-    model = GPT2(**TrainConfig().model_kwargs())
+    model = GPT2(**model_settings(get_config()))
     assert sum(p.numel() for p in model.parameters()) == 16_837_632
     assert model.linear_out.weight is model.token_emb.weight
 
@@ -38,7 +38,8 @@ def test_assignment_parameter_count_and_tied_weights():
 def test_future_tokens_cannot_change_prefix_logits():
     model = tiny_model()
     x = torch.tensor([[2, 3, 4, 5, 6]])
-    changed = x.clone(); changed[:, 3:] = torch.tensor([12, 13])
+    changed = x.clone()
+    changed[:, 3:] = torch.tensor([12, 13])
     with torch.no_grad():
         assert torch.allclose(model(x)[:, :3], model(changed)[:, :3], atol=1e-6)
     assert model(x).shape == (1, 5, 24)
@@ -47,7 +48,8 @@ def test_future_tokens_cannot_change_prefix_logits():
 def test_masked_key_content_cannot_change_real_positions():
     model = tiny_model()
     x = torch.tensor([[2, 0, 4, 5]])
-    changed = x.clone(); changed[0, 1] = 17
+    changed = x.clone()
+    changed[0, 1] = 17
     mask = torch.tensor([[[[True, False, True, True]]]])
     with torch.no_grad():
         assert torch.allclose(model(x, mask)[:, [0, 2, 3]], model(changed, mask)[:, [0, 2, 3]], atol=1e-6)
@@ -149,7 +151,7 @@ def test_sentence_batch_padding_does_not_change_scores():
 def test_tokenizer_identity_is_enforced():
     expected = tokenizer_hashes()
     expected["vocab.json"] = "wrong"
-    with pytest.raises(ValueError, match="Tokenizer differs"):
+    with pytest.raises(ValueError, match="tokenizer differs"):
         load_tokenizer(expected)
 
 
@@ -163,18 +165,22 @@ def test_group_accuracy_uses_pair_counts_and_strict_ties():
 
 
 def test_offline_smoke_split_is_repeatable_and_has_full_coverage():
-    cfg = smoke_config()
-    a, b = prepare_data(cfg), prepare_data(cfg)
-    assert a.signature == b.signature
-    assert list(a.train.dataset.indices) == list(b.train.dataset.indices)
-    assert a.signature["supervised_tokens"] == a.signature["stream_tokens"] - 1
+    cfg = get_config(True)
+    train_a, _, _, _, info_a = prepare_data(cfg)
+    train_b, _, _, _, info_b = prepare_data(cfg)
+    assert info_a == info_b
+    assert list(train_a.dataset.indices) == list(train_b.dataset.indices)
+    assert info_a["supervised_tokens"] == info_a["stream_tokens"] - 1
 
 
 def test_epoch_resume_matches_uninterrupted_training(tmp_path):
-    cfg = replace(smoke_config(), emb_dim=16, num_layers=1, epochs=2)
+    cfg = get_config(True)
+    cfg.update(emb_dim=16, num_layers=1, epochs=2)
     full = run_training(cfg, tmp_path / "full", "cpu")
-    first = run_training(replace(cfg, epochs=1), tmp_path / "resumed", "cpu")
-    continued = run_training(cfg, tmp_path / "resumed", "cpu", resume=first)
+    first_config = cfg.copy()
+    first_config["epochs"] = 1
+    run_training(first_config, tmp_path / "resumed", "cpu")
+    continued = run_training(cfg, tmp_path / "resumed", "cpu")
     a, b = load_checkpoint(full), load_checkpoint(continued)
     assert a["completed_epoch"] == b["completed_epoch"] == 2
     assert a["global_step"] == b["global_step"]
@@ -183,8 +189,7 @@ def test_epoch_resume_matches_uninterrupted_training(tmp_path):
     with (tmp_path / "resumed" / "train_steps.csv").open() as stream:
         steps = [int(row["global_step"]) for row in csv.DictReader(stream)]
     assert steps == list(range(1, b["global_step"] + 1))
-    assert (tmp_path / "resumed" / "environment.json").exists()
-    assert (tmp_path / "resumed" / "environment_resume_epoch_02.json").exists()
+    assert (tmp_path / "resumed" / "tokenizer" / "babylm_bpe-vocab.json").exists()
 
 
 def test_interrupted_epoch_metrics_are_backed_up_before_replay(tmp_path):
@@ -194,7 +199,7 @@ def test_interrupted_epoch_metrics_are_backed_up_before_replay(tmp_path):
     rewind_partial_logs(tmp_path, 2)
     with path.open() as stream:
         assert [int(row["global_step"]) for row in csv.DictReader(stream)] == [1, 2]
-    backups = list(tmp_path.glob("train_steps.interrupted-*.csv"))
+    backups = list(tmp_path.glob("train_steps.before_resume_*.csv"))
     assert len(backups) == 1
     assert backups[0].read_text() == original
 
@@ -207,9 +212,13 @@ def test_diagnostic_sample_covers_subtasks_without_duplicates():
     assert len(sample_per_subtask(pairs, 1)) == 2
 
 
-def test_diagnostic_sampling_modes_are_exclusive(tmp_path):
-    with pytest.raises(ValueError, match="either"):
-        read_pairs(tmp_path, max_pairs=2, pairs_per_subtask=1)
+def test_read_pairs_applies_the_sample_to_every_subtask(tmp_path):
+    for uid in ["a", "b"]:
+        pairs = [{"UID": uid, "pairID": i} for i in range(5)]
+        (tmp_path / f"{uid}.jsonl").write_text("\n".join(json.dumps(p) for p in pairs))
+    pairs, files = read_pairs(tmp_path, pairs_per_subtask=2)
+    assert len(files) == 2
+    assert [(p["UID"], p["pairID"]) for p in pairs] == [("a", 0), ("a", 4), ("b", 0), ("b", 4)]
 
 
 @pytest.mark.parametrize("count", [0, -1])
