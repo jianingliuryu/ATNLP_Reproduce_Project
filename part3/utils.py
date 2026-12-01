@@ -11,9 +11,6 @@ import torch
 
 def check_arguments():
     """Reject old CLI flags, which could otherwise be silently ignored.
-
-    Settings now live in configs/settings.py. For example, an old --smoke-test flag
-    must not accidentally start the real experiment after removing argparse.
     """
     if len(sys.argv) > 1:
         raise SystemExit("Run this script without arguments. Edit configs/settings.py for settings.")
@@ -60,8 +57,6 @@ def save_checkpoint(path, checkpoint):
 
 def load_checkpoint(path):
     """Load saved tensors onto CPU; the caller moves the model to its device.
-
-    This also reads the checkpoints created before the readability refactor.
     """
     return torch.load(path, map_location="cpu", weights_only=True)
 
@@ -79,9 +74,6 @@ def choose_device(name="auto"):
 
 def capture_rng(device):
     """Save the random generators used by model initialization and dropout.
-
-    The DataLoader's shuffle generator is saved separately in the checkpoint.
-    Training uses PyTorch randomness, so Python/NumPy random states are not needed.
     """
     state = {"torch": torch.get_rng_state()}
     if device.type == "cuda":

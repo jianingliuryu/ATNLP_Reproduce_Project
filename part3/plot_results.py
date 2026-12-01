@@ -1,7 +1,4 @@
-"""Draw the Experiment 1 and 2 figures from saved CSV and JSON files.
-
-Replotting reads the recorded results; it never trains or changes the model.
-"""
+"""Draw the Experiment 1 and 2 figures from saved CSV and JSON files."""
 
 import csv
 import json
@@ -18,7 +15,7 @@ import numpy as np
 from configs.settings import MILESTONES, TRAIN_EVERY, SMOKE_TEST, get_run_dir
 from part3.utils import blimp_result_dir, check_arguments
 
-# These names only control stable colors; every category found in results is plotted.
+# Linguistic terms for plotting
 CATEGORY_ORDER = [
     "anaphor_agreement", "argument_structure", "binding", "control_raising",
     "determiner_noun_agreement", "ellipsis", "filler_gap_dependency", "irregular_forms",
@@ -40,11 +37,7 @@ def save_plot(fig, path):
 
 
 def sample_training_rows(rows, every):
-    """Keep every Nth update, both endpoints and the lowest training loss.
-
-    Keeping the minimum explicitly makes the blue line pass through its star,
-    even when that optimizer step is between the regularly displayed points.
-    """
+    """Keep every Nth update, both endpoints and the lowest training loss."""
     if every < 1:
         raise ValueError("The plotting interval must be positive.")
     minimum_step = int(min(rows, key=lambda row: float(row["training_loss"]))["global_step"])
@@ -75,10 +68,6 @@ def annotate_minimum(ax, rows, column, label, color, position, alignment):
 
 def plot_losses(run_dir, output_dir=None, train_every=TRAIN_EVERY):
     """Plot epoch one and all recorded epochs, using optimizer step on the x axis.
-
-    Training points are batch token means; validation points are means over the
-    full held-out split. The display interval changes neither the CSV nor the
-    training process. Each figure marks its own lowest recorded values.
     """
     run_dir = Path(run_dir)
     output = Path(output_dir or run_dir / "figures")

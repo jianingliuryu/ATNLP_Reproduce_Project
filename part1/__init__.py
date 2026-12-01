@@ -1,1 +1,1 @@
-"""Part 1: the group's GPT-2 implementation."""
+"""Part 1: the GPT-2 implementation."""

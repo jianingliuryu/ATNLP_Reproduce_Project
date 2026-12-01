@@ -1,4 +1,4 @@
-"""Use the group's Part 2 data functions, with a saved token-stream cache."""
+"""Uses Part 2 data functions, with a saved token-stream cache."""
 
 import hashlib
 from pathlib import Path
@@ -22,7 +22,7 @@ def tokenizer_hashes(directory=TOKENIZER_DIR):
 
 
 def load_tokenizer(expected_hashes=None, directory=TOKENIZER_DIR):
-    """Read the already-trained tokenizer; do not train a new vocabulary."""
+    """Read the already-trained tokenizer; do not train a new vocabulary!."""
     directory = Path(directory)
     if expected_hashes is not None and tokenizer_hashes(directory) != expected_hashes:
         raise ValueError("This tokenizer differs from the one used by the checkpoint.")
@@ -48,12 +48,7 @@ def smoke_stream(tokenizer):
 
 
 def load_token_stream(tokenizer, cache_dir):
-    """Reuse saved BabyLM IDs, or call the group's encoder once.
-
-    The existing cache was moved to this stable filename during restructuring.
-    Moving source files therefore does not require downloading or encoding the
-    corpus again. The saved tokenizer hashes identify the token-ID vocabulary.
-    """
+    """Reuse saved BabyLM IDs, or call the group's encoder once."""
     cache_dir = Path(cache_dir)
     cache_dir.mkdir(parents=True, exist_ok=True)
     hashes = tokenizer_hashes()
@@ -74,10 +69,6 @@ def load_token_stream(tokenizer, cache_dir):
 
 def prepare_data(config, cache_dir=None):
     """Return loaders, tokenizer, shuffle generator and data information.
-
-    Part 2 still creates shifted targets, preserves long inputs and pads the
-    final chunk. Here we add the same random chunk split and an independent
-    shuffle generator, whose state can be restored when resuming training.
 
     Returns (train_loader, val_loader, tokenizer, shuffle_generator, info).
     Each loader yields input IDs, shifted targets and an attention padding mask.

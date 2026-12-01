@@ -13,7 +13,7 @@ TOKENIZER_PREFIX = "babylm_bpe"
 
 
 def train_tokenizer():
-    """Fit the group's BPE tokenizer and save its vocabulary and merge rules."""
+    """Fit the BPE tokenizer and save its vocabulary and merge rules."""
     ds = load_dataset("BabyLM-community/BabyLM-2026-Strict-Small")
     texts = ds["train"]["text"]
 

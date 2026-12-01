@@ -33,7 +33,7 @@ dependencies. Keep the same environment and device when comparing runs.
 
 ## Run the experiments
 
-Edit [configs/settings.py](configs/settings.py):
+Edit the configuration in [configs/settings.py](configs/settings.py):
 
 ```python
 SMOKE_TEST = False
@@ -43,16 +43,10 @@ TRAIN_EVERY = 1
 BLIMP_BATCH_SIZE = 16
 ```
 
-Then run:
+Then run with:
 
 ```bash
 python run.py
-```
-
-On macOS, the following also prevents idle sleep while the command runs:
-
-```bash
-caffeinate -i python run.py
 ```
 
 The pipeline trains to epoch 1, creates the loss plots, evaluates that checkpoint
@@ -65,23 +59,16 @@ for a tiny synthetic-data diagnostic, saved separately in
 `outputs/smoke/default/`. Smoke mode evaluates 16 pairs from each BLiMP subtask
 and labels its results as diagnostic.
 
-`DEVICE = "auto"` prefers CUDA, then Apple MPS, then CPU. The model and training
-hyperparameters are returned by `get_config()`. Use a new run directory when
-changing those hyperparameters or the data protocol.
-
 ## Part 1: Transformer architecture
 
 [part1/transformer.py](part1/transformer.py) contains:
 
 - `MultiHeadAttention`: causal self-attention with an optional padding mask.
 - `TransformerBlock`: pre-LayerNorm attention and feedforward residual branches.
-- `initialize_gpt2_weights`: the course-provided initialization procedure.
+- `initialize_gpt2_weights`: GPT-2 initialization procedure provided.
 - `GPT2`: token/position embeddings, stacked blocks, final LayerNorm and a tied output layer.
 
-The assignment configuration uses vocabulary 8000, embedding dimension 512,
-4 layers, 8 heads, context length 256 and dropout 0.1: 16,837,632 unique
-parameters.
-
+Usage
 ```python
 from part1.transformer import GPT2
 
@@ -94,33 +81,31 @@ logits = model(inputs, mask)
 
 | Tensor | Shape | Meaning |
 | --- | --- | --- |
-| Input IDs | `[batch, length]` | Integer token IDs. |
-| Padding mask | `[batch, 1, 1, length]` | True for real input tokens. |
-| Output logits | `[batch, length, vocabulary]` | Scores for predicting the next token. |
+| Input IDs | `[batch, seq_length]` | Integer token IDs. |
+| Padding mask | `[batch, 1, 1, seq_length]` | 1 = real token, 0 = padding. Use None if there is no padding |
+| Output logits | `[batch, seq_length, vocab_size]` | Scores for predicting the next token. |
 
 The targets are shifted by one token. The model's causal mask blocks attention
-to future positions. The development notebook is
+to future positions. To perform a sanity check run all cells in
 [notebooks/part1_transformer.ipynb](notebooks/part1_transformer.ipynb); it includes
-the shape check and copy-task sanity check.
+the shape check and copy-task checks.
 
 ## Part 2: Tokenizer and data preparation
 
-[part2/train_tokenizer.py](part2/train_tokenizer.py) fits byte-level BPE with
-8000 tokens, minimum frequency 2, PAD ID 0 and EOS ID 1. The trained
-`tokenizer/babylm_bpe-vocab.json` and `tokenizer/babylm_bpe-merges.txt` are already
-committed. Normal experiments load these files. **Do not retrain the tokenizer
+[part2/train_tokenizer.py](part2/train_tokenizer.py) trains a byte-level BPE with
+8000 tokens, PAD ID 0 and EOS ID 1. It wrties the two files;
+`tokenizer/babylm_bpe-vocab.json` and `tokenizer/babylm_bpe-merges.txt`.
+It is important that these are kept together in the repository. The tokenizer would produce incorrect IDs if you e.g. use the vocab from one run of training and merges from another. **Do not retrain the tokenizer
 to continue an existing model.**
 
-[part2/data_loader.py](part2/data_loader.py) provides the group's existing
+[part2/data_loader.py](part2/data_loader.py) provides the
 functions for loading BabyLM text, encoding a stream, appending EOS after each
 record, creating shifted input/target chunks, and padding/collating batches.
 Long inputs are split into chunks; padded targets equal `-100`.
 
 Part 3 reuses those functions and adds a persistent encoded cache plus
 independent generators for the random split, batch shuffle and validation
-loader. The baseline uses 256-token chunks, batch size 32, seed 42 and a 5%
-validation fraction. The existing data produces 64,115 training chunks:
-2004 optimizer updates per epoch.
+loader.
 
 The split is by random chunks after tokenizer fitting, so it measures held-out
 chunks rather than wholly unseen documents. Preserve the encoded cache to
@@ -135,13 +120,13 @@ or `notebooks/`.
 ## Part 3: Training and BLiMP
 
 [run.py](run.py) coordinates the functions in Part 3. Read
-[part3/README.md](part3/README.md) for the detailed workflow and scoring choices.
+[part3/README.md](part3/README.md) for the detailed workflow.
 
 Training uses Adam with learning rate 0.0003, gradient clipping at 1.0, and
 token-weighted cross-entropy that ignores padded targets. Validation runs every
 200 updates and at each epoch end. Completed-epoch checkpoints include model,
 optimizer, random and shuffle states. Rerunning resumes from the latest
-completed epoch; a partial epoch is replayed with its partial CSV rows backed up.
+completed epoch.
 
 BLiMP compares the summed text-token log probabilities of each good/bad
 sentence pair. Good and bad sentences use separate model calls. An unscored
@@ -167,9 +152,6 @@ All generated baseline results are under `outputs/baseline/`:
 | `figures/blimp_epoch_01.png`, `blimp_epoch_10.png` | Category accuracy at the two milestones. |
 | `figures/blimp_comparison.png` | Checkpoints compared within categories. |
 
-`TRAIN_EVERY = 1` displays every training update. Set it to 10 for fewer
-displayed points; endpoints and the minimum are retained. The CSV always
-contains every update, and the minimum annotations use every recorded value.
 
 Run individual stages from the repository root:
 
@@ -184,19 +166,5 @@ For standalone scoring, set `EPOCH_TO_EVALUATE` near the top of
 `part3/evaluate_blimp.py` to 1 or 10. Keep `PAIRS_PER_SUBTASK = None` for full
 BLiMP. The pipeline automatically evaluates both milestones.
 
-Code, settings, notebooks and tokenizer files belong in Git. Downloaded data,
-encoded caches and generated runs are excluded. Export selected figures and
-summaries separately when sharing the experiment results.
 
-## Verification
 
-The implementation was verified locally with 34 automated checks. The development
-test files are kept locally and excluded from the published repository.
-
-The checks cover causal/padding masks, target alignment, token-weighted loss,
-sentence scores, long-sentence coverage, sampling, cache reuse, pipeline order
-and exact CPU resume equivalence. Hardware-dependent numerical results can vary.
-
-The restructuring preserves the group's model and mathematical data-processing
-operations. Existing cached tokens, tokenizer files and saved experiment results
-were moved without changing their contents.

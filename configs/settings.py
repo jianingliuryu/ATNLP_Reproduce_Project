@@ -55,7 +55,7 @@ def get_config(smoke_test=False):
 
 
 def model_settings(config):
-    """Select the settings accepted by the group's GPT2 constructor."""
+    """Select the model settings."""
     return {
         "vocab_size": config["vocab_size"],
         "emb_dim": config["emb_dim"],

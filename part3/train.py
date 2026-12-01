@@ -1,7 +1,4 @@
-"""Experiment 1: train the group's GPT2 and measure next-token loss.
-
-The data loader has already shifted the targets. This file computes the loss,
-updates the parameters, measures validation loss and saves completed epochs.
+"""Experiment 1: train GPT2 and measure next-token loss.
 Run it without arguments; settings are in configs/settings.py.
 """
 
@@ -24,10 +21,6 @@ from part3.utils import choose_device, capture_rng, restore_rng, sha256_file, ch
 
 def token_nll(logits, targets):
     """Return summed negative log likelihood and the number of real targets.
-
-    Logits have shape [batch, length, vocabulary]. Flattening combines the
-    first two dimensions, so each position becomes one classification example.
-    Cross-entropy includes log-softmax; targets equal to -100 are ignored.
     """
     count = int((targets != IGNORE_INDEX).sum().item())
     if count == 0:
@@ -41,12 +34,7 @@ def token_nll(logits, targets):
 
 @torch.no_grad()
 def evaluate(model, loader, device):
-    """Calculate validation loss without changing any model parameters.
-
-    Sum NLL and token counts separately. Averaging batch means would give a
-    smaller final batch too much influence. Restore training mode afterwards
-    so dropout is enabled again when the next training batch is processed.
-    """
+    """Calculate validation loss without changing any model parameters."""
     previous_mode = model.training
     model.eval()
     total_nll, total_tokens = 0.0, 0
@@ -73,11 +61,7 @@ def log_validation(model, loader, device, run_dir, epoch, step):
 
 
 def rewind_partial_logs(run_dir, step):
-    """Back up and remove metric rows after the checkpoint being resumed.
-
-    Checkpoints are saved at epoch boundaries. If the next epoch was interrupted,
-    it will be replayed, so its partial metric rows must not be counted twice.
-    """
+    """Back up and remove metric rows after the checkpoint being resumed."""
     for name in ["train_steps.csv", "validation.csv", "epochs.csv"]:
         path = run_dir / name
         if not path.exists():
@@ -104,12 +88,7 @@ def check_training_settings(checkpoint, config):
 
 def train_one_epoch(model, optimizer, train_loader, val_loader, device,
                     config, run_dir, epoch, global_step):
-    """Make one optimizer update per batch and periodically measure validation.
-
-    The batch loss is mean NLL over real targets, excluding padding. Clipping
-    bounds the gradient norm before Adam updates the weights. Return the global
-    optimizer-step count and token-weighted epoch means for logging.
-    """
+    """Make one optimizer update per batch and periodically measure validation."""
     model.train()
     total_nll, total_tokens = 0.0, 0
     last_validation_step = None
@@ -122,7 +101,6 @@ def train_one_epoch(model, optimizer, train_loader, val_loader, device,
         nll, count = token_nll(logits, targets)
         loss = nll / count
 
-        # Backpropagation computes gradients; Adam then changes the parameters.
         loss.backward()
         grad_norm = torch.nn.utils.clip_grad_norm_(
             model.parameters(), config["grad_clip"], error_if_nonfinite=True,
@@ -143,7 +121,6 @@ def train_one_epoch(model, optimizer, train_loader, val_loader, device,
             validation = log_validation(model, val_loader, device, run_dir, epoch, global_step)
             last_validation_step = global_step
 
-    # Always measure the final model of the epoch, without duplicating a point.
     if last_validation_step != global_step:
         validation = log_validation(model, val_loader, device, run_dir, epoch, global_step)
     metrics = {

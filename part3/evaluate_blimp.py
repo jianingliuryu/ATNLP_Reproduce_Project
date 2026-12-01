@@ -25,12 +25,6 @@ PAIRS_PER_SUBTASK = None        # None = all 67000 pairs; 16 = a quick diagnosti
 
 def make_scoring_windows(tokenizer, sentences, max_len):
     """Prepare input/target lists and remember which sentence owns each window.
-
-    Prefix EOS supplies context for the first text token. EOS itself is not a
-    target, and we do not append another EOS. Normally one window contains the
-    whole sentence. For overflow, score only the final target of each new window
-    so every token is counted once with up to max_len preceding input tokens.
-    For example: inputs [EOS, a, b] predict targets [a, b, c].
     """
     windows, counts = [], []
     eos = tokenizer.token_to_id("<|endoftext|>")
@@ -52,11 +46,6 @@ def make_scoring_windows(tokenizer, sentences, max_len):
 @torch.no_grad()
 def score_sentences(model, tokenizer, sentences, max_len, device, batch_size=16):
     """Return one summed log score and token count per sentence.
-
-    Right-pad each batch, apply vocabulary log-softmax, and gather the score of
-    the observed target ID. Ignored positions are zeroed before summation.
-    Input/target tensors have shape [batch, length]; model outputs have shape
-    [batch, length, vocabulary]. The returned lists follow the sentence order.
     """
     windows, counts = make_scoring_windows(tokenizer, sentences, max_len)
     totals = [0.0] * len(sentences)
@@ -74,7 +63,7 @@ def score_sentences(model, tokenizer, sentences, max_len, device, batch_size=16)
             targets[row, :len(labels)] = torch.tensor(labels, device=device)
 
         # [batch, 1, 1, length] masks padding keys in every attention head.
-        # The group's transformer supplies the separate causal mask internally.
+        # The transformer supplies the separate causal mask internally.
         mask = (inputs != pad).unsqueeze(1).unsqueeze(2)
         log_probs = model(inputs, mask).float().log_softmax(dim=-1)
         valid = targets != IGNORE_INDEX
@@ -139,10 +128,6 @@ def summarize(rows, key=None):
 def evaluate_checkpoint(checkpoint_path, data_dir, output_dir=None,
                         device_name="auto", batch_size=16, pairs_per_subtask=None):
     """Load a trained checkpoint, score pairs and save their decisions.
-
-    A finished evaluation for the same checkpoint can be reused. Full and
-    sampled evaluations have different folders. Old checkpoint formats remain
-    compatible; source-code fingerprints are no longer used as run restrictions.
     """
     checkpoint_path = Path(checkpoint_path)
     checkpoint = load_checkpoint(checkpoint_path)
@@ -221,7 +206,7 @@ def evaluate_checkpoint(checkpoint_path, data_dir, output_dir=None,
 
 
 def main():
-    """Evaluate the chosen checkpoint using the shared device and folder settings."""
+    """Evaluate the chosen checkpoint."""
     check_arguments()
     run_dir = get_run_dir(SMOKE_TEST)
     checkpoint = run_dir / "checkpoints" / f"epoch_{EPOCH_TO_EVALUATE:02d}.pt"
