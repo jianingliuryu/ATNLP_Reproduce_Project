@@ -186,11 +186,20 @@ Existing matching data is verified and reused. The data is distributed under
 CC-BY; cite Warstadt et al. (2020), <https://aclanthology.org/2020.tacl-1.25/>.
 Canonical data: <https://github.com/alexwarstadt/blimp>.
 
-First test scoring a small subset; this is not a full benchmark result:
+First test scoring a small sample across all 67 subtasks and all 13 category
+labels. This uses the trained epoch-one checkpoint; it does not retrain the
+model or select the tiny training smoke model. It is not a full benchmark result:
 
 ```bash
-python -B evaluate_blimp.py --checkpoint runs/baseline/checkpoints/epoch_01.pt --data-dir cache/blimp --max-pairs 64
+python -B evaluate_blimp.py --checkpoint runs/baseline/checkpoints/epoch_01.pt --data-dir cache/blimp --pairs-per-subtask 16
+python -B plot_results.py --run-dir runs/baseline --blimp-summaries runs/baseline/blimp/epoch_01_per_subtask_16/summary.json --output-dir runs/baseline/figures/blimp_check
 ```
+
+This selects 16 evenly spaced examples within each UID, totaling 1072 pairs.
+The chart is labeled DIAGNOSTIC and the summary is marked incomplete. The older
+`--max-pairs 64` option still works, but selects the first 64 pairs in file order,
+so it covers only the first subtask rather than the whole set of categories.
+The two sampling flags are mutually exclusive. Omit both for formal results.
 
 Then evaluate the complete benchmark for the two required checkpoints:
 
@@ -230,7 +239,8 @@ the explicitly labeled unweighted mean of category accuracies.
 Full evaluation writes `blimp/epoch_01/` or `blimp/epoch_10/` beneath the run.
 Each contains `pairs.csv` with individual scores and `summary.json` with total,
 per-category and per-subtask accuracy, tie counts, scoring convention and hashes.
-Subset runs get a separate `epoch_01_partial_64/` directory. Output directories
+Subset runs get a separate `epoch_01_partial_64/` or `epoch_01_per_subtask_16/`
+directory. Output directories
 are not silently overwritten; use a new `--output-dir` to repeat an evaluation.
 Smoke-model and incomplete-benchmark summaries are marked diagnostic.
 
@@ -239,7 +249,9 @@ python -B plot_results.py --run-dir runs/baseline --blimp-summaries runs/baselin
 ```
 
 This generates the loss plots, the two category charts and a checkpoint
-comparison chart. Replotting does not require loading the model.
+comparison chart. Each category chart includes a distinct color per category,
+one-decimal accuracy labels, a 50% chance line and the labeled category-mean
+line. Replotting does not require loading the model.
 
 ## Explaining the results
 

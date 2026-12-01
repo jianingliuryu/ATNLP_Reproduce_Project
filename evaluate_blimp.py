@@ -69,7 +69,26 @@ def score_sentences(model, tokenizer, sentences, max_len, device, batch_size=16)
     return totals, counts
 
 
-def read_pairs(data_dir, max_pairs=None):
+def sample_per_subtask(pairs, count):
+    """Deterministic diagnostic coverage across UIDs, not a full benchmark."""
+    if count < 1:
+        raise ValueError("pairs_per_subtask must be positive")
+    groups = defaultdict(list)
+    for pair in pairs:
+        groups[pair["UID"]].append(pair)
+    sampled = []
+    for group in groups.values():
+        n = min(count, len(group))
+        indices = [len(group) // 2] if n == 1 else [round(i * (len(group) - 1) / (n - 1)) for i in range(n)]
+        sampled.extend(group[i] for i in indices)
+    return sampled
+
+
+def read_pairs(data_dir, max_pairs=None, pairs_per_subtask=None):
+    if max_pairs is not None and pairs_per_subtask is not None:
+        raise ValueError("Choose either max_pairs or pairs_per_subtask")
+    if pairs_per_subtask is not None and pairs_per_subtask < 1:
+        raise ValueError("pairs_per_subtask must be positive")
     files = sorted(Path(data_dir).glob("*.jsonl"))
     if not files:
         raise FileNotFoundError("No BLiMP .jsonl files found; pass the data/ directory")
@@ -92,7 +111,7 @@ def read_pairs(data_dir, max_pairs=None):
                 pairs.append(pair)
                 if max_pairs and len(pairs) == max_pairs:
                     return pairs, files
-    return pairs, files
+    return (sample_per_subtask(pairs, pairs_per_subtask) if pairs_per_subtask is not None else pairs), files
 
 
 def summarize(rows, key=None):
@@ -107,7 +126,7 @@ def summarize(rows, key=None):
             for name, group in sorted(groups.items())}
 
 
-def evaluate_checkpoint(checkpoint_path, data_dir, output_dir=None, device_name="auto", batch_size=16, max_pairs=None):
+def evaluate_checkpoint(checkpoint_path, data_dir, output_dir=None, device_name="auto", batch_size=16, max_pairs=None, pairs_per_subtask=None):
     checkpoint_path = Path(checkpoint_path).resolve()
     checkpoint = load_checkpoint(checkpoint_path)
     config = TrainConfig(**checkpoint["config"])
@@ -120,7 +139,7 @@ def evaluate_checkpoint(checkpoint_path, data_dir, output_dir=None, device_name=
     model = GPT2(**config.model_kwargs()).to(device)
     model.load_state_dict(checkpoint["model_state"])
     model.eval()
-    pairs, files = read_pairs(data_dir, max_pairs)
+    pairs, files = read_pairs(data_dir, max_pairs, pairs_per_subtask)
     if not pairs:
         raise ValueError("Benchmark contains no pairs")
     rows = []
@@ -138,7 +157,7 @@ def evaluate_checkpoint(checkpoint_path, data_dir, output_dir=None, device_name=
                          "score_margin": sg - sb, "correct": sg > sb})
         if start % (batch_size * 100) == 0:
             print(f"Scored {len(rows)}/{len(pairs)} pairs", flush=True)
-    complete = max_pairs is None and len(files) == 67 and len(rows) == 67000
+    complete = max_pairs is None and pairs_per_subtask is None and len(files) == 67 and len(rows) == 67000
     category = summarize(rows, "linguistics_term")
     summary = {
         "checkpoint": checkpoint_path.name, "checkpoint_sha256": sha256_file(checkpoint_path),
@@ -146,6 +165,8 @@ def evaluate_checkpoint(checkpoint_path, data_dir, output_dir=None, device_name=
         "epoch": checkpoint["completed_epoch"], "smoke_test": config.smoke_test,
         "complete_benchmark": complete,
         "official_result_candidate": complete and not config.smoke_test,
+        "sample": {"max_pairs": max_pairs, "pairs_per_subtask": pairs_per_subtask,
+                   "selection": "evenly spaced within each UID" if pairs_per_subtask is not None else "file order"},
         "scoring": "sum text-token log probabilities; EOS prefix unscored; no added terminal EOS; strict greater-than; ties incorrect",
         "long_sentence_policy": "score each target once, up to max_len preceding tokens; reset window positions",
         "tokenizer_sha256": checkpoint["data_signature"]["tokenizer_sha256"],
@@ -160,6 +181,8 @@ def evaluate_checkpoint(checkpoint_path, data_dir, output_dir=None, device_name=
     label = f"epoch_{checkpoint['completed_epoch']:02d}"
     if max_pairs:
         label += f"_partial_{max_pairs}"
+    elif pairs_per_subtask is not None:
+        label += f"_per_subtask_{pairs_per_subtask}"
     output_dir = Path(output_dir or checkpoint_path.parent.parent / "blimp" / label)
     if output_dir.exists() and any(output_dir.iterdir()):
         raise FileExistsError("Evaluation output already exists; select a new --output-dir")
@@ -181,11 +204,17 @@ def main():
     parser.add_argument("--output-dir", type=Path)
     parser.add_argument("--device", choices=("auto", "cpu", "mps", "cuda"), default="auto")
     parser.add_argument("--batch-size", type=int, default=16)
-    parser.add_argument("--max-pairs", type=int, help="Diagnostic subset; not full BLiMP results")
+    sampling = parser.add_mutually_exclusive_group()
+    sampling.add_argument("--max-pairs", type=int, help="First N pairs; diagnostic subset, not full BLiMP results")
+    sampling.add_argument("--pairs-per-subtask", type=int,
+                          help="Diagnostic sample across every UID (e.g. 16 gives 1072 pairs across all 13 categories)")
     args = parser.parse_args()
     if args.batch_size < 1:
         parser.error("--batch-size must be positive")
-    evaluate_checkpoint(args.checkpoint, args.data_dir, args.output_dir, args.device, args.batch_size, args.max_pairs)
+    if args.pairs_per_subtask is not None and args.pairs_per_subtask < 1:
+        parser.error("--pairs-per-subtask must be positive")
+    evaluate_checkpoint(args.checkpoint, args.data_dir, args.output_dir, args.device,
+                        args.batch_size, args.max_pairs, args.pairs_per_subtask)
 
 
 if __name__ == "__main__":

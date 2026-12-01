@@ -83,14 +83,25 @@ def plot_blimp(summary_paths, output_dir):
     for summary in summaries:
         groups = summary["by_linguistics_term"]
         names = sorted(groups)
-        fig, ax = plt.subplots(figsize=(10, max(4.5, len(names) * .36)), layout="constrained")
-        ax.barh([x.replace("_", " ") for x in names], [100 * groups[x]["accuracy"] for x in names], color="#2675aa")
-        ax.axvline(50, color="gray", ls="--", lw=1, label="Random choice reference (50%)")
-        ax.axvline(100 * summary["macro_category_accuracy"], color="#d07836", ls=":", label="Mean across categories (macro)")
+        fig, ax = plt.subplots(figsize=(11.5, max(4.5, len(names) * .4)), layout="constrained")
+        palette = plt.get_cmap("tab20")
+        # Fix each category's color across checkpoints, including subset plots.
+        known = ["anaphor_agreement", "argument_structure", "binding", "control_raising",
+                 "determiner_noun_agreement", "ellipsis", "filler_gap_dependency", "irregular_forms",
+                 "island_effects", "npi_licensing", "quantifiers", "s-selection", "subject_verb_agreement"]
+        colors = [palette(known.index(name) if name in known else i % 20) for i, name in enumerate(names)]
+        values = [100 * groups[x]["accuracy"] for x in names]
+        bars = ax.barh([x.replace("_", " ") for x in names], values, color=colors)
+        ax.bar_label(bars, labels=[f"{v:.1f}" for v in values], padding=3, fontsize=8, color="#536576")
+        ax.axvline(50, color="#999999", ls="--", lw=1, label="Chance (50%)", zorder=0)
+        mean = 100 * summary["macro_category_accuracy"]
+        ax.axvline(mean, color="#333333", ls="--", lw=1,
+                    label=f"Category mean ({mean:.1f}%)", zorder=0)
         diagnostic = summary["smoke_test"] or not summary["complete_benchmark"]
-        ax.set(xlim=(0, 100), xlabel="Pair accuracy (%)",
+        ax.set(xlim=(0, 105), xticks=range(0, 101, 20), xlabel="Pair accuracy (%)",
                title=("DIAGNOSTIC — " if diagnostic else "") + f"BLiMP after epoch {summary['epoch']}")
-        ax.invert_yaxis(); ax.legend(fontsize=8, loc="lower right"); ax.grid(axis="x", alpha=.2)
+        ax.invert_yaxis(); ax.legend(fontsize=8, loc="upper left", bbox_to_anchor=(1.01, 1), frameon=False)
+        ax.grid(axis="x", alpha=.2); ax.set_axisbelow(True)
         path = output / f"blimp_epoch_{summary['epoch']:02d}.png"
         fig.savefig(path, dpi=180); plt.close(fig); paths.append(path)
     if len(summaries) > 1:

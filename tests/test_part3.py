@@ -12,7 +12,7 @@ from torch.utils.data import DataLoader, TensorDataset
 
 from data_loader import make_chunks, make_collate_fn
 from transformer import GPT2
-from evaluate_blimp import score_sentences, summarize
+from evaluate_blimp import read_pairs, sample_per_subtask, score_sentences, summarize
 from part3_config import TrainConfig, smoke_config
 from part3_data import load_tokenizer, prepare_data, tokenizer_hashes
 from part3_utils import load_checkpoint
@@ -197,3 +197,22 @@ def test_interrupted_epoch_metrics_are_backed_up_before_replay(tmp_path):
     backups = list(tmp_path.glob("train_steps.interrupted-*.csv"))
     assert len(backups) == 1
     assert backups[0].read_text() == original
+
+
+def test_diagnostic_sample_covers_subtasks_without_duplicates():
+    pairs = [{"UID": uid, "pairID": i} for uid, size in [("a", 5), ("b", 3)] for i in range(size)]
+    sample = sample_per_subtask(pairs, 2)
+    assert [(p["UID"], p["pairID"]) for p in sample] == [("a", 0), ("a", 4), ("b", 0), ("b", 2)]
+    assert sample_per_subtask(pairs, 100) == pairs
+    assert len(sample_per_subtask(pairs, 1)) == 2
+
+
+def test_diagnostic_sampling_modes_are_exclusive(tmp_path):
+    with pytest.raises(ValueError, match="either"):
+        read_pairs(tmp_path, max_pairs=2, pairs_per_subtask=1)
+
+
+@pytest.mark.parametrize("count", [0, -1])
+def test_diagnostic_sample_requires_positive_count(count):
+    with pytest.raises(ValueError, match="positive"):
+        sample_per_subtask([], count)
