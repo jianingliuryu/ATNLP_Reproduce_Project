@@ -1,1 +1,5 @@
 babylm_ids.pt
+
+checkpoints/
+*.pt
+__pycache__/
