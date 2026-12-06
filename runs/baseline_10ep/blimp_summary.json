@@ -1,0 +1,30 @@
+{
+  "paradigms": 67,
+  "pairs": 67000,
+  "accuracy_mean_over_phenomena": 0.6836,
+  "accuracy_mean_over_paradigms": 0.6557,
+  "accuracy_over_all_pairs": 0.6557,
+  "accuracy_by_field": {
+    "morphology": 0.7674,
+    "semantics": 0.567,
+    "syntax": 0.6096,
+    "syntax/semantics": 0.802,
+    "syntax_semantics": 0.6432
+  },
+  "accuracy_by_phenomenon": {
+    "anaphor_agreement": 0.888,
+    "argument_structure": 0.6593,
+    "binding": 0.7044,
+    "control_raising": 0.6394,
+    "determiner_noun_agreement": 0.8331,
+    "ellipsis": 0.6295,
+    "filler_gap_dependency": 0.6819,
+    "irregular_forms": 0.8415,
+    "island_effects": 0.4642,
+    "npi_licensing": 0.4641,
+    "quantifiers": 0.7225,
+    "s-selection": 0.744,
+    "subject_verb_agreement": 0.615
+  },
+  "checkpoint": "runs/baseline_10ep/best.pt"
+}
